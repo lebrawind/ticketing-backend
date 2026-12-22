@@ -61,6 +61,24 @@ mvn test
 
 当前 4 个测试：上下文启动、票务下单/取消垂直切片、支付/退款/改签/手续费/Outbox、Outbox → RocketMQ → 消费幂等端到端。
 
+## 压测（本地）
+
+`load/stock_load_test.py`，1000 请求 / 并发 200 / 库存 100：
+
+| 指标 | 结果 |
+|---|---|
+| 成功下单 | 100（其余 900 全部 409 库存不足） |
+| 超卖 | **0** |
+| 总耗时 / 吞吐 | 3.89s / 256.8 req/s |
+| 延迟 P50 / P95 / P99 | 605.6ms / 1557.9ms / 1607.0ms |
+| 压测后库存 | ticket.remaining=0、session.availableQuota=0、Redis stock=0、DB booking=100 |
+
+复跑：
+
+```bash
+python load/stock_load_test.py --requests 1000 --concurrency 200 --quota 100
+```
+
 ## 已知边界
 
 - 支付与退款为本地模拟，未接真实支付网关；
