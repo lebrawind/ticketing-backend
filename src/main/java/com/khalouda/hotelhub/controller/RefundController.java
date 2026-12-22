@@ -2,7 +2,6 @@ package com.khalouda.hotelhub.controller;
 
 import com.khalouda.hotelhub.model.dto.RefundRequest;
 import com.khalouda.hotelhub.model.dto.RefundResponse;
-import com.khalouda.hotelhub.model.entity.User;
 import com.khalouda.hotelhub.service.RefundService;
 import com.khalouda.hotelhub.service.UtilityService;
 import lombok.RequiredArgsConstructor;
@@ -25,8 +24,8 @@ public class RefundController {
     public RefundResponse refund(@PathVariable Long bookingId,
                                  @RequestHeader("Idempotency-Key") String idempotencyKey,
                                  @RequestBody(required = false) RefundRequest request) {
-        User user = UtilityService.getCurrentUser();
-        return refundService.create(user.getId(), bookingId, idempotencyKey, request);
+        Long userId = UtilityService.getCurrentUserIdOrNull();
+        return refundService.create(userId, bookingId, idempotencyKey, request);
     }
 
     @GetMapping("/refunds/{id}")

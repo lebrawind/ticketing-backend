@@ -2,7 +2,6 @@ package com.khalouda.hotelhub.controller;
 
 import com.khalouda.hotelhub.model.dto.RescheduleRequest;
 import com.khalouda.hotelhub.model.dto.RescheduleResponse;
-import com.khalouda.hotelhub.model.entity.User;
 import com.khalouda.hotelhub.service.RescheduleService;
 import com.khalouda.hotelhub.service.UtilityService;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +23,7 @@ public class RescheduleController {
     public RescheduleResponse reschedule(@PathVariable Long bookingId,
                                          @RequestHeader("Idempotency-Key") String idempotencyKey,
                                          @RequestBody RescheduleRequest request) {
-        User user = UtilityService.getCurrentUser();
-        return rescheduleService.create(user.getId(), bookingId, request.toSessionId(), idempotencyKey);
+        Long userId = UtilityService.getCurrentUserIdOrNull();
+        return rescheduleService.create(userId, bookingId, request.toSessionId(), idempotencyKey);
     }
 }

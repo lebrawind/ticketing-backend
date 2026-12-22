@@ -48,6 +48,8 @@ mvn spring-boot:run
 | POST | `/api/v1/bookings/{id}/refund`（`Idempotency-Key`） | 退款 |
 | POST | `/api/v1/bookings/{id}/reschedule`（`Idempotency-Key`） | 改签 |
 
+**服务间调用**：项目1 通过 `X-Service-Token`（默认 `local-service-token`，可用环境变量 `TICKETING_SERVICE_TOKEN` 覆盖）调用订单查询/退款/改签接口。已与项目1 完成真实端到端联调：项目1 提交退款 → 查订单 + RAG 规则 → 审批 → 项目2 退款成功（booking=REFUNDED，refund=SUCCESS，outbox=REFUND_SUCCEEDED 已消费）。
+
 ## 测试
 
 需要本地 MySQL / Redis / RocketMQ 运行：
@@ -62,7 +64,7 @@ mvn test
 ## 已知边界
 
 - 支付与退款为本地模拟，未接真实支付网关；
-- 退款/改签接口当前走用户 JWT，项目1 服务间调用鉴权（Service Token）待补；
+- 服务间调用使用共享 Service Token（本地默认值），生产应换成短期凭证/mTLS；
 - 未做压测/高并发实证（Redis Lua 与乐观锁已就位，压测脚本下一步）；
 - 前端运营后台待做；
 - 原 HotelHub 的 MIT LICENSE 与 `NOTICE` 保留，基于其认证/安全基础设施二次开发。
