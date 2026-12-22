@@ -1,0 +1,13 @@
+This project is based on HotelHub:
+https://github.com/KhaledAshrafH/HotelHub
+
+HotelHub is licensed under the MIT License.
+Copyright (c) 2024 Khaled Ashraf Hanafy
+
+Modifications in this repository:
+- Domain re-themed from hotel booking to ticket/reservation operations.
+- Persistence migrated from Spring Data JPA to MyBatis-Plus.
+- Added ticketing inventory, seat locking, refund idempotency, outbox and
+  reconciliation modules.
+
+The original MIT license is retained in LICENSE.
