@@ -1,7 +1,9 @@
 package com.khalouda.hotelhub.repository;
 
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.khalouda.hotelhub.model.entity.Payment;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.apache.ibatis.annotations.Mapper;
 
-public interface PaymentRepository extends JpaRepository<Payment, Long> {
+@Mapper
+public interface PaymentRepository extends BaseMapper<Payment> {
 }

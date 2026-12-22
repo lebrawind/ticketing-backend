@@ -1,44 +1,35 @@
 package com.khalouda.hotelhub.model.entity;
 
-import com.khalouda.hotelhub.model.enums.PaymentMethod;
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.khalouda.hotelhub.model.enums.PaymentStatus;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Entity
-@Table(name = "payments")
+@TableName("payment")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Payment {
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    @Column(name = "payment_id")
-    private Long paymentId;
 
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    private Long bookingId;
     private BigDecimal amount;
-
-    @Column(name = "payment_date")
-    private LocalDateTime paymentDate;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "payment_method")
-    private PaymentMethod paymentMethod;
-
-    @CreationTimestamp
-    @Column(name = "created_at")
+    private PaymentStatus status;
+    private String channel;
+    private String transactionNo;
+    private LocalDateTime paidAt;
     private LocalDateTime createdAt;
-    @UpdateTimestamp
-    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-
-    @OneToOne
-    @JoinColumn(name = "booking_id")
-    private Booking booking;
 }

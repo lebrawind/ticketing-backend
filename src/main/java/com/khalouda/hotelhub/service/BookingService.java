@@ -1,21 +1,189 @@
 package com.khalouda.hotelhub.service;
 
-import com.khalouda.hotelhub.model.dto.BookingCreationDTO;
-import com.khalouda.hotelhub.model.dto.BookingResponseDTO;
-import com.khalouda.hotelhub.model.dto.BookingUpdateDTO;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.khalouda.hotelhub.model.dto.BookingRequest;
+import com.khalouda.hotelhub.model.dto.BookingResponse;
+import com.khalouda.hotelhub.model.entity.Booking;
+import com.khalouda.hotelhub.model.entity.SeatInventory;
+import com.khalouda.hotelhub.model.entity.Session;
+import com.khalouda.hotelhub.model.entity.TicketType;
+import com.khalouda.hotelhub.model.enums.BookingStatus;
+import com.khalouda.hotelhub.model.enums.SeatStatus;
+import com.khalouda.hotelhub.repository.BookingRepository;
+import com.khalouda.hotelhub.repository.SeatInventoryRepository;
+import com.khalouda.hotelhub.repository.SessionRepository;
+import com.khalouda.hotelhub.repository.TicketTypeRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
-public interface BookingService {
+@Service
+@RequiredArgsConstructor
+public class BookingService {
 
-    BookingResponseDTO createBooking(BookingCreationDTO bookingCreationDTO,Long roomId);
+    private final BookingRepository bookingRepository;
+    private final TicketTypeRepository ticketTypeRepository;
+    private final SessionRepository sessionRepository;
+    private final SeatInventoryRepository seatInventoryRepository;
 
-    BookingResponseDTO getUserBookingById(Long bookingId);
-    List<BookingResponseDTO> getAllUserBookings();
-    List<BookingResponseDTO> getAllHotelBookings(Long hotelId);
-    List<BookingResponseDTO> getAllBookings();
-    BookingResponseDTO updateBooking(Long bookingId, BookingUpdateDTO bookingUpdateDTO);
-    void cancelBooking(Long bookingId);
+    @Transactional
+    public BookingResponse create(Long userId, String idempotencyKey, BookingRequest request) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("Idempotency-Key is required");
+        }
+        int quantity = request.quantity() == null ? 1 : request.quantity();
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("quantity must be positive");
+        }
 
-    List<BookingResponseDTO> getAllGuestBookings(Long guestId);
+        Booking existing = bookingRepository.selectOne(new QueryWrapper<Booking>()
+                .eq("idempotency_key", idempotencyKey));
+        if (existing != null) {
+            return toResponse(existing);
+        }
+
+        TicketType ticketType = ticketTypeRepository.selectById(request.ticketTypeId());
+        if (ticketType == null || !ticketType.getSessionId().equals(request.sessionId())) {
+            throw new IllegalArgumentException("ticket type not found for session: " + request.ticketTypeId());
+        }
+        if (ticketType.getRemaining() < quantity) {
+            throw new IllegalStateException("insufficient ticket quota");
+        }
+
+        Session session = sessionRepository.selectById(request.sessionId());
+        if (session == null) {
+            throw new IllegalArgumentException("session not found: " + request.sessionId());
+        }
+        if (session.getAvailableQuota() < quantity) {
+            throw new IllegalStateException("insufficient session quota");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        ticketType.setRemaining(ticketType.getRemaining() - quantity);
+        ticketType.setUpdatedAt(now);
+        if (ticketTypeRepository.updateById(ticketType) == 0) {
+            throw new IllegalStateException("concurrent ticket update, please retry");
+        }
+
+        session.setAvailableQuota(session.getAvailableQuota() - quantity);
+        session.setUpdatedAt(now);
+        if (sessionRepository.updateById(session) == 0) {
+            throw new IllegalStateException("concurrent session update, please retry");
+        }
+
+        if (request.seatId() != null) {
+            if (quantity != 1) {
+                throw new IllegalArgumentException("seat booking requires quantity=1");
+            }
+            SeatInventory inventory = seatInventoryRepository.selectOne(new QueryWrapper<SeatInventory>()
+                    .eq("session_id", request.sessionId())
+                    .eq("seat_id", request.seatId()));
+            if (inventory == null) {
+                inventory = SeatInventory.builder()
+                        .sessionId(request.sessionId())
+                        .seatId(request.seatId())
+                        .status(SeatStatus.FREE)
+                        .version(0)
+                        .updatedAt(now)
+                        .build();
+                seatInventoryRepository.insert(inventory);
+            }
+            if (inventory.getStatus() != SeatStatus.FREE) {
+                throw new IllegalStateException("seat is not available: " + request.seatId());
+            }
+            inventory.setStatus(SeatStatus.SOLD);
+            inventory.setUpdatedAt(now);
+            if (seatInventoryRepository.updateById(inventory) == 0) {
+                throw new IllegalStateException("concurrent seat update, please retry");
+            }
+        }
+
+        BigDecimal amount = ticketType.getPrice().multiply(BigDecimal.valueOf(quantity));
+        Booking booking = Booking.builder()
+                .userId(userId)
+                .sessionId(request.sessionId())
+                .ticketTypeId(request.ticketTypeId())
+                .seatId(request.seatId())
+                .quantity(quantity)
+                .amount(amount)
+                .status(BookingStatus.PENDING)
+                .idempotencyKey(idempotencyKey)
+                .expireAt(now.plusMinutes(15))
+                .version(0)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        try {
+            bookingRepository.insert(booking);
+        } catch (DuplicateKeyException e) {
+            Booking raced = bookingRepository.selectOne(new QueryWrapper<Booking>()
+                    .eq("idempotency_key", idempotencyKey));
+            if (raced != null) {
+                return toResponse(raced);
+            }
+            throw e;
+        }
+        return toResponse(booking);
+    }
+
+    public BookingResponse get(Long id) {
+        Booking booking = bookingRepository.selectById(id);
+        if (booking == null) {
+            throw new IllegalArgumentException("booking not found: " + id);
+        }
+        return toResponse(booking);
+    }
+
+    @Transactional
+    public BookingResponse cancel(Long userId, Long bookingId) {
+        Booking booking = bookingRepository.selectById(bookingId);
+        if (booking == null) {
+            throw new IllegalArgumentException("booking not found: " + bookingId);
+        }
+        if (!booking.getUserId().equals(userId)) {
+            throw new IllegalStateException("not allowed to cancel this booking");
+        }
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new IllegalStateException("only PENDING bookings can be cancelled");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        booking.setStatus(BookingStatus.CANCELLED);
+        booking.setUpdatedAt(now);
+        bookingRepository.updateById(booking);
+
+        TicketType ticketType = ticketTypeRepository.selectById(booking.getTicketTypeId());
+        if (ticketType != null) {
+            ticketType.setRemaining(ticketType.getRemaining() + booking.getQuantity());
+            ticketType.setUpdatedAt(now);
+            ticketTypeRepository.updateById(ticketType);
+        }
+        Session session = sessionRepository.selectById(booking.getSessionId());
+        if (session != null) {
+            session.setAvailableQuota(session.getAvailableQuota() + booking.getQuantity());
+            session.setUpdatedAt(now);
+            sessionRepository.updateById(session);
+        }
+        if (booking.getSeatId() != null) {
+            SeatInventory inventory = seatInventoryRepository.selectOne(new QueryWrapper<SeatInventory>()
+                    .eq("session_id", booking.getSessionId())
+                    .eq("seat_id", booking.getSeatId()));
+            if (inventory != null) {
+                inventory.setStatus(SeatStatus.FREE);
+                inventory.setUpdatedAt(now);
+                seatInventoryRepository.updateById(inventory);
+            }
+        }
+        return toResponse(booking);
+    }
+
+    private BookingResponse toResponse(Booking booking) {
+        return new BookingResponse(booking.getId(), booking.getUserId(), booking.getSessionId(),
+                booking.getTicketTypeId(), booking.getSeatId(), booking.getQuantity(),
+                booking.getAmount(), booking.getStatus().name(), booking.getExpireAt());
+    }
 }

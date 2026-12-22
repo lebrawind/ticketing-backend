@@ -1,61 +1,41 @@
 package com.khalouda.hotelhub.model.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import com.khalouda.hotelhub.model.enums.BookingStatus;
-import com.khalouda.hotelhub.model.enums.PaymentStatus;
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 
-
-@Entity
-@Table(name = "bookings")
+@TableName("booking")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Booking {
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    @Column(name = "booking_id")
-    private Long bookingId;
-    @Column(name = "check_in_date")
-    private LocalDateTime checkInDate;
-    @Column(name = "check_out_date")
-    private LocalDateTime checkOutDate;
-    @Column(name = "total_amount")
-    private BigDecimal totalAmount;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "payment_status")
-    private PaymentStatus paymentStatus;
-    @Enumerated(EnumType.STRING)
-    @Column(name = "booking_status")
-    private BookingStatus bookingStatus;
-    @CreationTimestamp
-    @Column(name = "created_at")
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    private Long userId;
+    private Long sessionId;
+    private Long ticketTypeId;
+    private Long seatId;
+    private Integer quantity;
+    private BigDecimal amount;
+    private BookingStatus status;
+    private String idempotencyKey;
+    private LocalDateTime expireAt;
+    @Version
+    private Integer version;
     private LocalDateTime createdAt;
-    @UpdateTimestamp
-    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-
-    @OneToOne(mappedBy = "booking")
-    private Payment payment;
-
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "user_id")
-    private User user;
-
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "room_id")
-    private Room room;
-
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "hotel_id")
-    private Hotel hotel;
 }

@@ -4,17 +4,16 @@ import com.khalouda.hotelhub.model.enums.UserRole;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.RequiredArgsConstructor;
+import lombok.NoArgsConstructor;
 
 @Data
-@RequiredArgsConstructor
+@NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class UserResponseDTO {
-    private Integer id;
+    private Long id;
     private String firstName;
     private String lastName;
-    private String fullName;
     private String email;
     private String city;
     private UserRole role;

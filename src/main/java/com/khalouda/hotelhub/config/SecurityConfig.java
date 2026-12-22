@@ -31,7 +31,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable);
         http.authorizeHttpRequests(authRequest -> {
-            authRequest.requestMatchers("/api/v1/auth/register/**", "/api/v1/auth/login", "/swagger-ui/**","/v3/api-docs/**")
+            authRequest.requestMatchers("/api/v1/auth/**", "/swagger-ui/**","/v3/api-docs/**")
                     .permitAll()
                     .requestMatchers("/api/v1/users/")
                     .hasRole("ADMIN")

@@ -1,35 +1,29 @@
 package com.khalouda.hotelhub.model.entity;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import com.khalouda.hotelhub.model.enums.TokenType;
-import jakarta.persistence.*;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
-@Table(name = "tokens")
-@Entity
-@Setter
+@TableName("tokens")
 @Getter
-@RequiredArgsConstructor
+@Setter
+@NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Token {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    public Integer id;
 
-    @Column(unique = true)
-    public String token;
+    @TableId(type = IdType.AUTO)
+    private Long id;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "token_type")
-    public TokenType tokenType = TokenType.BEARER;
-
-    public boolean revoked;
-
-    public boolean expired;
-
-    @JsonBackReference
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
-    public User user;
+    private String token;
+    private TokenType tokenType;
+    private boolean revoked;
+    private boolean expired;
+    private Long userId;
 }

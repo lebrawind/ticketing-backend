@@ -1,10 +1,14 @@
 package com.khalouda.hotelhub.model.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import com.khalouda.hotelhub.model.enums.UserRole;
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -13,75 +17,30 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
-
-@Table(name = "users")
-@Entity
-@Setter
+@TableName("users")
 @Getter
-@RequiredArgsConstructor
+@Setter
+@NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
-@DiscriminatorColumn(name = "role_type", discriminatorType = DiscriminatorType.STRING)
 public class User implements UserDetails {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
-    @Column(nullable = false)
+    @TableId(type = IdType.AUTO)
     private Long id;
 
-    @Column(nullable = false,name = "first_name")
     private String firstName;
-
-    @Override
-    public String toString() {
-        return "User{" +
-                "role=" + role +
-                ", password='" + password + '\'' +
-                ", email='" + email + '\'' +
-                ", lastName='" + lastName + '\'' +
-                ", firstName='" + firstName + '\'' +
-                ", id=" + id +
-                '}';
-    }
-
-    @Column(nullable = false,name = "last_name")
     private String lastName;
-
-    @Column(unique = true, length = 100, nullable = false)
     private String email;
-
-    @Column(nullable = false)
     private String password;
-
-    @Column(nullable = false)
     private String city;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false)
     private UserRole role;
-
-    @Transient
-    String getFullName() {
-        return firstName + " " + lastName;
-    }
-
-    @CreationTimestamp
-    @Column(name = "created_at")
     private LocalDateTime createdAt;
-    @UpdateTimestamp
-    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-
-    @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
-
-    @OneToMany(mappedBy = "user")
-    List<Booking> bookings;
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return List.of(new SimpleGrantedAuthority("ROLE_"+role.name()));
+        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
     }
 
     @Override
