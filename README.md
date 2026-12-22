@@ -1,143 +1,68 @@
-<div align="center">
+# ticketing-backend
 
-<img src="assets/readme-cover.webp" alt="HotelHub cover" width="100%" />
+票务/预约交易后端（项目2）：基于 MIT 许可的 [HotelHub](https://github.com/KhaledAshrafH/HotelHub) 二次开发，已裁剪为票务核心并迁移到 MyBatis-Plus + Flyway。作为项目1 售后 Agent 的真实下游服务。
 
-# HotelHub
+## 技术栈
 
-**Secure REST API for hotel chains: rooms, bookings, event spaces, amenities and notifications.**
+Java 17 · Spring Boot 3.3.4 · MyBatis-Plus 3.5.9 · MySQL 8 · Redis（Lua 库存预扣）· RocketMQ 5.3.1（Outbox 事件）· Flyway · Spring Security + JWT · SpringDoc OpenAPI
 
-<p>
-  <img src="https://img.shields.io/badge/Java-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java" />
-  <img src="https://img.shields.io/badge/Spring_Boot-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot" />
-  <img src="https://img.shields.io/badge/Spring_Security-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white" alt="Spring Security" />
-  <img src="https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white" alt="JWT" />
-  <img src="https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white" alt="MySQL" />
-  <img src="https://img.shields.io/badge/MapStruct-B03A2E?style=for-the-badge" alt="MapStruct" />
-</p>
+## 核心能力
 
-<a href="https://github.com/KhaledAshrafH/HotelHub/issues"><b>Report an Issue</b></a>
+- **票务模型**：`venue`（场馆）→ `ticketing_session`（场次）→ `ticket_type`（票档）→ `seat`（座位）/ `seat_inventory`（座位库存）
+- **下单**：`Idempotency-Key` 幂等 + `@Version` 乐观锁 + Redis Lua 原子预扣票档库存，Redis 不可用时降级为 DB 校验
+- **支付**：模拟支付回调，按 `transaction_no` 幂等
+- **退款**：按场次开场时间查 `refund_rule` 计算阶梯手续费，退款单幂等键唯一
+- **改签**：改签单幂等 + 场次名额转移
+- **Outbox + RocketMQ**：下单/支付/退款/改签/取消写入 `outbox`，定时发布到 `ticketing-events`，消费者用 `consume_log` 幂等
+- **超时释放**：定时扫描过期 `PENDING` 订单，取消并回补票档/场次/座位库存
+- **审计/状态**：Booking 状态 `PENDING → PAID → USED / CANCELLED / REFUNDED / RESCHEDULED`
 
-</div>
+## 本地运行
 
----
-
-## 📖 About
-
-**HotelHub** is a Spring Boot backend for running hotels and hotel chains. It covers chains, hotels, rooms and room types, amenities, room bookings and event-space bookings. Each user role (**Guest**, **Staff**, **Admin**) gets its own capabilities, and access is protected with stateless JWT authentication.
-
-The code follows a layered architecture (controller → service → repository) with DTOs and MapStruct mappers, so entities never leak out of the API.
-
-## ✨ Features
-
-- **Authentication**: register as guest, staff or admin, log in and log out. Tokens are persisted and revoked on logout, and passwords are hashed.
-- **Role-based authorisation** with Spring Security and `@PreAuthorize` (for example, only admins manage hotels and users).
-- **Hotel chains and hotels**: create, update, search, and a *hotels near me* endpoint.
-- **Rooms and room types**: create, list, update and delete, plus price and status updates (`AVAILABLE`, `BOOKED`, `MAINTENANCE`). Only staff of the room's own hotel can change a room.
-- **Amenities**: create amenities, assign them to hotels or rooms, and an admin approval flow.
-- **Room bookings**: create, view, update and cancel. Guests can list their own bookings.
-- **Event spaces**: event-space bookings and attendee management.
-- **Notifications**: stored in-app and also sent by **e-mail** (Spring Mail over SMTP). For now every e-mail goes to a fixed test address (`// for test only` in `EmailNotificationServiceImpl`). Switch to the commented-out line above it to e-mail each user.
-- **Global exception handling** with domain-specific exceptions (`BookingException`, `RoomNotFoundException`, and others).
-- **Interactive API docs** with springdoc / Swagger UI.
-- A domain model ready for **payments, discounts, invoices and reviews**.
-
-## 👥 Roles
-
-| Role | Can do |
-|---|---|
-| **Guest** | Register, search hotels and rooms, book rooms, view, update and cancel own bookings, receive notifications |
-| **Staff** | Manage the rooms of their own hotel (update details, price and status, delete), create amenities and assign them to their hotel or rooms, view their hotel's bookings |
-| **Admin** | Create, update and delete hotels, list all users and bookings, create amenities and approve them |
-
-## 🔌 API Overview
-
-| Resource | Base path |
-|---|---|
-| Auth | `/api/v1/auth` (`/register/{guest\|staff\|admin}`, `/login`, `/logout`) |
-| Users | `/api/v1/users` |
-| Hotel chains | `/api/v1/hotel-chains` |
-| Hotels | `/api/v1/hotels` (`/search`, `/search/near-me`, `/{hotelId}/events/...`) |
-| Rooms & amenities | `/api/v1/rooms`, `/api/v1/hotels/{hotelId}/rooms`, `/api/v1/amenities` |
-| Bookings | `/api/v1/bookings` |
-| Notifications | `/api/v1/notifications` |
-
-The full, interactive reference is at **`/swagger-ui/index.html`** once the app is running.
-
-## 🛠️ Tech Stack
-
-| Area | Technologies |
-|---|---|
-| **Language** | Java 17 |
-| **Framework** | Spring Boot 3.3 (Web, Validation, Mail) |
-| **Security** | Spring Security, JWT (jjwt 0.11), Role-based access control |
-| **Persistence** | Spring Data JPA, Hibernate, MySQL |
-| **Mapping & boilerplate** | MapStruct, Lombok |
-| **API docs** | springdoc-openapi (Swagger UI) |
-| **Build** | Maven |
-
-## 📁 Project Structure
-
-```text
-src/main/java/com/khalouda/hotelhub
-├── config/        # security, application & logout configuration
-├── controller/    # REST controllers
-├── exception/     # custom exceptions + global handler
-├── filter/        # JWT authentication filter
-├── model/
-│   ├── dto/       # request / response DTOs
-│   ├── entity/    # JPA entities (Hotel, Room, Booking, EventSpace, Payment, …)
-│   ├── enums/     # BookingStatus, RoomStatus, UserRole, …
-│   └── mapper/    # MapStruct mappers
-├── repository/    # Spring Data JPA repositories
-├── service/       # business logic (+ impl/)
-└── util/          # JwtTokenUtil
-```
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- JDK 17+
-- Maven 3.6+
-- MySQL 8
-
-### 1. Clone
+前置：MySQL 8（库 `ticketing_db`，自动创建）、Redis（默认 6379）、RocketMQ NameServer/Broker（默认 9876/10911）。
 
 ```bash
-git clone https://github.com/KhaledAshrafH/HotelHub.git
-cd HotelHub
-```
+# 设置环境变量（不要提交密码）
+set DB_USERNAME=root
+set DB_PASSWORD=你的密码
 
-### 2. Configure
-
-Create a MySQL database called `hotelhub_db`, then set your own credentials in `src/main/resources/application.properties`. Better still, supply them as environment variables:
-
-```properties
-spring.datasource.url=jdbc:mysql://localhost:3306/hotelhub_db
-spring.datasource.username=${DB_USERNAME}
-spring.datasource.password=${DB_PASSWORD}
-
-security.jwt.secret-key=${JWT_SECRET}
-spring.mail.username=${MAIL_USERNAME}
-spring.mail.password=${MAIL_APP_PASSWORD}
-```
-
-### 3. Run
-
-```bash
 mvn spring-boot:run
 ```
 
-The API starts on **<http://localhost:8009>**. Swagger UI is at <http://localhost:8009/swagger-ui/index.html>.
+- 服务端口：`8009`
+- Swagger：<http://localhost:8009/swagger-ui/index.html>
+- Flyway 启动时自动执行 `src/main/resources/db/migration/`
 
-## 📄 License
+## 主要接口
 
-Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for details.
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/auth/register` | 注册（role 默认 GUEST） |
+| POST | `/api/v1/auth/login` | 登录，返回 JWT |
+| POST/GET | `/api/v1/venues` | 场馆 |
+| POST/GET | `/api/v1/sessions`、`/api/v1/sessions/{id}/ticket-types` | 场次/票档 |
+| POST/GET | `/api/v1/venues/{venueId}/seats`、`/api/v1/sessions/{sessionId}/seats` | 座位/座位库存 |
+| POST/GET | `/api/v1/bookings`（`Idempotency-Key` 必填） | 下单/查询 |
+| POST | `/api/v1/bookings/{id}/cancel` | 取消待支付订单 |
+| POST | `/api/v1/payments/notify` | 模拟支付回调 |
+| POST | `/api/v1/bookings/{id}/refund`（`Idempotency-Key`） | 退款 |
+| POST | `/api/v1/bookings/{id}/reschedule`（`Idempotency-Key`） | 改签 |
 
----
+## 测试
 
-<div align="center">
-  <sub>Built by <a href="https://github.com/KhaledAshrafH">Khaled Ashraf</a> &nbsp;·&nbsp; <a href="https://khaledashraf.vercel.app/en">Portfolio</a> &nbsp;·&nbsp; <a href="https://linkedin.com/in/5aleda4rf">LinkedIn</a></sub>
-  <br />
-  <sub>If you find this project useful, consider giving it a ⭐</sub>
-</div>
+需要本地 MySQL / Redis / RocketMQ 运行：
+
+```bash
+set DB_PASSWORD=你的密码
+mvn test
+```
+
+当前 4 个测试：上下文启动、票务下单/取消垂直切片、支付/退款/改签/手续费/Outbox、Outbox → RocketMQ → 消费幂等端到端。
+
+## 已知边界
+
+- 支付与退款为本地模拟，未接真实支付网关；
+- 退款/改签接口当前走用户 JWT，项目1 服务间调用鉴权（Service Token）待补；
+- 未做压测/高并发实证（Redis Lua 与乐观锁已就位，压测脚本下一步）；
+- 前端运营后台待做；
+- 原 HotelHub 的 MIT LICENSE 与 `NOTICE` 保留，基于其认证/安全基础设施二次开发。

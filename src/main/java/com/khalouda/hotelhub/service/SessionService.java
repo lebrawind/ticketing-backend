@@ -23,6 +23,7 @@ public class SessionService {
     private final SessionRepository sessionRepository;
     private final TicketTypeRepository ticketTypeRepository;
     private final VenueService venueService;
+    private final StockRedisService stockRedisService;
 
     public SessionResponse create(SessionRequest request) {
         venueService.require(request.venueId());
@@ -70,6 +71,7 @@ public class SessionService {
                 .updatedAt(LocalDateTime.now())
                 .build();
         ticketTypeRepository.insert(ticketType);
+        stockRedisService.initStock(ticketType.getId(), ticketType.getRemaining());
         return toResponse(ticketType);
     }
 

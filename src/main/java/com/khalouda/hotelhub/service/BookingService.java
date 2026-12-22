@@ -14,6 +14,7 @@ import com.khalouda.hotelhub.repository.SeatInventoryRepository;
 import com.khalouda.hotelhub.repository.SessionRepository;
 import com.khalouda.hotelhub.repository.TicketTypeRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,12 +24,15 @@ import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final TicketTypeRepository ticketTypeRepository;
     private final SessionRepository sessionRepository;
     private final SeatInventoryRepository seatInventoryRepository;
+    private final StockRedisService stockRedisService;
+    private final OutboxService outboxService;
 
     @Transactional
     public BookingResponse create(Long userId, String idempotencyKey, BookingRequest request) {
@@ -62,72 +66,104 @@ public class BookingService {
             throw new IllegalStateException("insufficient session quota");
         }
 
-        LocalDateTime now = LocalDateTime.now();
-        ticketType.setRemaining(ticketType.getRemaining() - quantity);
-        ticketType.setUpdatedAt(now);
-        if (ticketTypeRepository.updateById(ticketType) == 0) {
-            throw new IllegalStateException("concurrent ticket update, please retry");
-        }
-
-        session.setAvailableQuota(session.getAvailableQuota() - quantity);
-        session.setUpdatedAt(now);
-        if (sessionRepository.updateById(session) == 0) {
-            throw new IllegalStateException("concurrent session update, please retry");
-        }
-
-        if (request.seatId() != null) {
-            if (quantity != 1) {
-                throw new IllegalArgumentException("seat booking requires quantity=1");
-            }
-            SeatInventory inventory = seatInventoryRepository.selectOne(new QueryWrapper<SeatInventory>()
-                    .eq("session_id", request.sessionId())
-                    .eq("seat_id", request.seatId()));
-            if (inventory == null) {
-                inventory = SeatInventory.builder()
-                        .sessionId(request.sessionId())
-                        .seatId(request.seatId())
-                        .status(SeatStatus.FREE)
-                        .version(0)
-                        .updatedAt(now)
-                        .build();
-                seatInventoryRepository.insert(inventory);
-            }
-            if (inventory.getStatus() != SeatStatus.FREE) {
-                throw new IllegalStateException("seat is not available: " + request.seatId());
-            }
-            inventory.setStatus(SeatStatus.SOLD);
-            inventory.setUpdatedAt(now);
-            if (seatInventoryRepository.updateById(inventory) == 0) {
-                throw new IllegalStateException("concurrent seat update, please retry");
-            }
-        }
-
-        BigDecimal amount = ticketType.getPrice().multiply(BigDecimal.valueOf(quantity));
-        Booking booking = Booking.builder()
-                .userId(userId)
-                .sessionId(request.sessionId())
-                .ticketTypeId(request.ticketTypeId())
-                .seatId(request.seatId())
-                .quantity(quantity)
-                .amount(amount)
-                .status(BookingStatus.PENDING)
-                .idempotencyKey(idempotencyKey)
-                .expireAt(now.plusMinutes(15))
-                .version(0)
-                .createdAt(now)
-                .updatedAt(now)
-                .build();
+        boolean redisDeducted = false;
         try {
-            bookingRepository.insert(booking);
-        } catch (DuplicateKeyException e) {
-            Booking raced = bookingRepository.selectOne(new QueryWrapper<Booking>()
-                    .eq("idempotency_key", idempotencyKey));
-            if (raced != null) {
-                return toResponse(raced);
+            Long redisRemaining = stockRedisService.tryDecrement(ticketType.getId(), quantity);
+            if (redisRemaining != null) {
+                if (redisRemaining == -2L) {
+                    stockRedisService.initStock(ticketType.getId(), ticketType.getRemaining());
+                    redisRemaining = stockRedisService.tryDecrement(ticketType.getId(), quantity);
+                }
+                if (redisRemaining != null && redisRemaining < 0) {
+                    throw new IllegalStateException("insufficient ticket quota");
+                }
+                redisDeducted = redisRemaining != null && redisRemaining >= 0;
+            }
+
+            LocalDateTime now = LocalDateTime.now();
+            ticketType.setRemaining(ticketType.getRemaining() - quantity);
+            ticketType.setUpdatedAt(now);
+            if (ticketTypeRepository.updateById(ticketType) == 0) {
+                throw new IllegalStateException("concurrent ticket update, please retry");
+            }
+
+            session.setAvailableQuota(session.getAvailableQuota() - quantity);
+            session.setUpdatedAt(now);
+            if (sessionRepository.updateById(session) == 0) {
+                throw new IllegalStateException("concurrent session update, please retry");
+            }
+
+            if (request.seatId() != null) {
+                if (quantity != 1) {
+                    throw new IllegalArgumentException("seat booking requires quantity=1");
+                }
+                SeatInventory inventory = seatInventoryRepository.selectOne(new QueryWrapper<SeatInventory>()
+                        .eq("session_id", request.sessionId())
+                        .eq("seat_id", request.seatId()));
+                if (inventory == null) {
+                    inventory = SeatInventory.builder()
+                            .sessionId(request.sessionId())
+                            .seatId(request.seatId())
+                            .status(SeatStatus.FREE)
+                            .version(0)
+                            .updatedAt(now)
+                            .build();
+                    seatInventoryRepository.insert(inventory);
+                }
+                if (inventory.getStatus() != SeatStatus.FREE) {
+                    throw new IllegalStateException("seat is not available: " + request.seatId());
+                }
+                inventory.setStatus(SeatStatus.SOLD);
+                inventory.setUpdatedAt(now);
+                if (seatInventoryRepository.updateById(inventory) == 0) {
+                    throw new IllegalStateException("concurrent seat update, please retry");
+                }
+            }
+
+            BigDecimal amount = ticketType.getPrice().multiply(BigDecimal.valueOf(quantity));
+            Booking booking = Booking.builder()
+                    .userId(userId)
+                    .sessionId(request.sessionId())
+                    .ticketTypeId(request.ticketTypeId())
+                    .seatId(request.seatId())
+                    .quantity(quantity)
+                    .amount(amount)
+                    .status(BookingStatus.PENDING)
+                    .idempotencyKey(idempotencyKey)
+                    .expireAt(now.plusMinutes(15))
+                    .version(0)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build();
+            try {
+                bookingRepository.insert(booking);
+            } catch (DuplicateKeyException e) {
+                if (redisDeducted) {
+                    stockRedisService.increment(ticketType.getId(), quantity);
+                }
+                Booking raced = bookingRepository.selectOne(new QueryWrapper<Booking>()
+                        .eq("idempotency_key", idempotencyKey));
+                if (raced != null) {
+                    return toResponse(raced);
+                }
+                throw e;
+            }
+            outboxService.enqueue("BOOKING", String.valueOf(booking.getId()), "BOOKING_CREATED",
+                    java.util.Map.of(
+                            "bookingId", booking.getId(),
+                            "sessionId", booking.getSessionId(),
+                            "ticketTypeId", booking.getTicketTypeId(),
+                            "userId", booking.getUserId(),
+                            "amount", booking.getAmount(),
+                            "status", booking.getStatus().name()
+                    ));
+            return toResponse(booking);
+        } catch (RuntimeException e) {
+            if (redisDeducted) {
+                stockRedisService.increment(ticketType.getId(), quantity);
             }
             throw e;
         }
-        return toResponse(booking);
     }
 
     public BookingResponse get(Long id) {
@@ -150,9 +186,22 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new IllegalStateException("only PENDING bookings can be cancelled");
         }
+        return restoreAndClose(booking, BookingStatus.CANCELLED, "BOOKING_CANCELLED");
+    }
 
+    @Transactional
+    public BookingResponse timeoutCancel(Long bookingId) {
+        Booking booking = bookingRepository.selectById(bookingId);
+        if (booking == null || booking.getStatus() != BookingStatus.PENDING) {
+            return booking == null ? null : toResponse(booking);
+        }
+        log.info("[timeout] release booking {}", bookingId);
+        return restoreAndClose(booking, BookingStatus.CANCELLED, "BOOKING_EXPIRED");
+    }
+
+    private BookingResponse restoreAndClose(Booking booking, BookingStatus status, String eventType) {
         LocalDateTime now = LocalDateTime.now();
-        booking.setStatus(BookingStatus.CANCELLED);
+        booking.setStatus(status);
         booking.setUpdatedAt(now);
         bookingRepository.updateById(booking);
 
@@ -161,6 +210,7 @@ public class BookingService {
             ticketType.setRemaining(ticketType.getRemaining() + booking.getQuantity());
             ticketType.setUpdatedAt(now);
             ticketTypeRepository.updateById(ticketType);
+            stockRedisService.increment(ticketType.getId(), booking.getQuantity());
         }
         Session session = sessionRepository.selectById(booking.getSessionId());
         if (session != null) {
@@ -178,6 +228,14 @@ public class BookingService {
                 seatInventoryRepository.updateById(inventory);
             }
         }
+        outboxService.enqueue("BOOKING", String.valueOf(booking.getId()), eventType,
+                java.util.Map.of(
+                        "bookingId", booking.getId(),
+                        "sessionId", booking.getSessionId(),
+                        "ticketTypeId", booking.getTicketTypeId(),
+                        "userId", booking.getUserId(),
+                        "status", booking.getStatus().name()
+                ));
         return toResponse(booking);
     }
 
