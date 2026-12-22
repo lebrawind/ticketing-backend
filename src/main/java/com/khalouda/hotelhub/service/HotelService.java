@@ -17,6 +17,4 @@ public interface HotelService {
     HotelResponseDTO updateHotel(Long hotelId, HotelUpdateDTO hotelUpdateDTO);
 
     void deleteHotel(Long hotelId);
-
-    List<AmenityResponseDTO> getAllAmenitiesByHotelId(Long hotelId);
 }

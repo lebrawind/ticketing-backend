@@ -47,9 +47,6 @@ public class Booking {
     @OneToOne(mappedBy = "booking")
     private Payment payment;
 
-    @OneToOne(mappedBy = "booking")
-    private Invoice invoice;
-
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "user_id")
     private User user;

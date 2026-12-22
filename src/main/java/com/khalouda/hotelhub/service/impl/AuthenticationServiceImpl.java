@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.khalouda.hotelhub.exception.HotelNotFoundException;
 import com.khalouda.hotelhub.model.dto.*;
 import com.khalouda.hotelhub.model.entity.*;
-import com.khalouda.hotelhub.model.enums.NotificationType;
 import com.khalouda.hotelhub.model.enums.TokenType;
 import com.khalouda.hotelhub.model.mapper.AdminMapper;
 import com.khalouda.hotelhub.model.mapper.GuestMapper;
@@ -14,7 +13,6 @@ import com.khalouda.hotelhub.repository.HotelRepository;
 import com.khalouda.hotelhub.repository.TokenRepository;
 import com.khalouda.hotelhub.repository.UserRepository;
 import com.khalouda.hotelhub.service.AuthenticationService;
-import com.khalouda.hotelhub.service.NotificationService;
 import com.khalouda.hotelhub.util.JwtTokenUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,7 +38,6 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     private final JwtTokenUtil jwtService;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
-    private final NotificationService notificationService;
     @Override
     public AuthenticationResponseDTO register(RegistrationRequestDTO input) {
         User user;
@@ -68,13 +65,6 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         user.setCity(input.getCity());
 
         User savedUser = userRepository.save(user);
-
-        NotificationCreationDTO notification = NotificationCreationDTO.builder()
-                .userId(savedUser.getId())
-                .message("Welcome "+savedUser.getFirstName() + " " + savedUser.getLastName()+", You enlighten the app!")
-                .type(NotificationType.REGISTRATION_SUCCESS)
-                .build();
-        notificationService.sendNotification(notification);
 
         String jwtToken = jwtService.generateToken(user);
         saveUserToken(savedUser, jwtToken);

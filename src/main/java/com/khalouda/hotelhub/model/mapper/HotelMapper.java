@@ -2,7 +2,6 @@ package com.khalouda.hotelhub.model.mapper;
 
 import com.khalouda.hotelhub.model.dto.*;
 import com.khalouda.hotelhub.model.entity.Hotel;
-import com.khalouda.hotelhub.model.entity.HotelChain;
 import org.mapstruct.Mapper;
 
 import java.util.List;

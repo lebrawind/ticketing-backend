@@ -33,9 +33,6 @@ public class EventSpace {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    @OneToMany(mappedBy = "eventSpace")
-    private List<EventBooking> eventBookings;
-
     @ManyToOne
     @JoinColumn(name = "hotel_id")
     private Hotel hotel;

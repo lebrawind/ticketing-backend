@@ -24,7 +24,4 @@ public class Staff extends User {
     @ManyToOne
     @JoinColumn(name = "hotel_id")
     private Hotel hotel;
-
-    @OneToMany(mappedBy = "staff")
-    private List<Task> tasks;
 }

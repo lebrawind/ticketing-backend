@@ -2,7 +2,6 @@ package com.khalouda.hotelhub.service.impl;
 
 import com.khalouda.hotelhub.exception.HotelNotFoundException;
 import com.khalouda.hotelhub.model.dto.*;
-import com.khalouda.hotelhub.model.entity.Amenity;
 import com.khalouda.hotelhub.model.entity.Hotel;
 import com.khalouda.hotelhub.model.entity.User;
 import com.khalouda.hotelhub.model.mapper.HotelMapper;
@@ -73,22 +72,6 @@ public class HotelServiceImpl implements HotelService {
                 new HotelNotFoundException("Hotel with ID " + hotelId + " not found."));
 
         hotelRepository.delete(hotel);
-    }
-
-    @Override
-    public List<AmenityResponseDTO> getAllAmenitiesByHotelId(Long hotelId) {
-        Hotel hotel = hotelRepository.findById(hotelId).orElseThrow(() ->
-                new HotelNotFoundException("Hotel with ID " + hotelId + " not found."));
-        List<Amenity> amenities = hotel.getAmenities();
-        List<AmenityResponseDTO> amenityResponseDTOS = new ArrayList<>();
-        for(Amenity amenity: amenities){
-            AmenityResponseDTO amenityResponseDTO = new AmenityResponseDTO();
-            amenityResponseDTO.setAmenityId(amenity.getAmenityId());
-            amenityResponseDTO.setAmenityType(amenity.getAmenityType());
-            amenityResponseDTO.setName(amenity.getAmenityName());
-            amenityResponseDTOS.add(amenityResponseDTO);
-        }
-        return amenityResponseDTOS;
     }
 
 

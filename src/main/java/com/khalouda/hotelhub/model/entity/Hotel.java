@@ -44,24 +44,8 @@ public class Hotel {
     private List<Room> rooms;
 
     @OneToMany(mappedBy = "hotel")
-    private List<Review> reviews;
-
-    @OneToMany(mappedBy = "hotel")
-    private List<Staff> staff;
-
-    @OneToMany(mappedBy = "hotel")
-    private List<Amenity> amenities;
-
-    @OneToMany(mappedBy = "hotel")
-    private List<Discount> discounts;
-
-    @OneToMany(mappedBy = "hotel")
     private List<EventSpace> eventSpaces;
 
     @OneToMany(mappedBy = "hotel")
     private List<Booking> bookings;
-
-    @ManyToOne
-    @JoinColumn(name = "hotel_chain_id")
-    private HotelChain hotelChain;
 }

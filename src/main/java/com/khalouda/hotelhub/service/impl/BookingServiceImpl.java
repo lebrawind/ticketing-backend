@@ -7,15 +7,12 @@ import com.khalouda.hotelhub.exception.RoomNotFoundException;
 import com.khalouda.hotelhub.model.dto.BookingCreationDTO;
 import com.khalouda.hotelhub.model.dto.BookingResponseDTO;
 import com.khalouda.hotelhub.model.dto.BookingUpdateDTO;
-import com.khalouda.hotelhub.model.dto.NotificationCreationDTO;
 import com.khalouda.hotelhub.model.entity.*;
 import com.khalouda.hotelhub.model.enums.BookingStatus;
-import com.khalouda.hotelhub.model.enums.NotificationType;
 import com.khalouda.hotelhub.model.enums.UserRole;
 import com.khalouda.hotelhub.model.mapper.BookingMapper;
 import com.khalouda.hotelhub.repository.*;
 import com.khalouda.hotelhub.service.BookingService;
-import com.khalouda.hotelhub.service.NotificationService;
 import com.khalouda.hotelhub.service.UtilityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +34,6 @@ public class BookingServiceImpl implements BookingService {
     private final HotelRepository hotelRepository;
     private final UserRepository userRepository;
     private final BookingMapper bookingMapper;
-    private final NotificationService notificationService;
 
 
     @Override
@@ -76,12 +72,6 @@ public class BookingServiceImpl implements BookingService {
         booking.setBookingStatus(BookingStatus.BOOKED);
         Booking savedBooking = bookingRepository.save(booking);
         log.info("Booking successfully");
-        NotificationCreationDTO notification = NotificationCreationDTO.builder()
-                .userId(user.getId())
-                .message("Your booking has been confirmed.")
-                .type(NotificationType.BOOKING_CONFIRMED)
-                .build();
-        notificationService.sendNotification(notification);
         BookingResponseDTO bookingResponseDTO = bookingMapper.toResponseDTO(savedBooking);
         bookingResponseDTO.setUserId(user.getId());
         bookingResponseDTO.setRoomId(room.getRoomId());

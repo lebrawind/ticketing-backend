@@ -51,8 +51,4 @@ public class Room {
 
     @OneToMany(mappedBy = "room")
     private List<Booking> bookings;
-
-
-    @ManyToMany(mappedBy = "rooms")
-    private List<Amenity> amenities;
 }
