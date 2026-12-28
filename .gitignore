@@ -40,3 +40,6 @@ src/main/resources/application.properties
 web/node_modules/
 web/dist/
 web/*.tsbuildinfo
+
+# Track application.properties: all secrets are env placeholders, nothing sensitive.
+!src/main/resources/application.properties
