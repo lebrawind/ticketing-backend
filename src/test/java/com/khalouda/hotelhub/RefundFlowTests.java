@@ -17,6 +17,7 @@ import com.khalouda.hotelhub.model.dto.VenueResponse;
 import com.khalouda.hotelhub.model.enums.BookingStatus;
 import com.khalouda.hotelhub.repository.BookingRepository;
 import com.khalouda.hotelhub.repository.OutboxRepository;
+import com.khalouda.hotelhub.repository.RefundRepository;
 import com.khalouda.hotelhub.service.BookingService;
 import com.khalouda.hotelhub.service.PaymentService;
 import com.khalouda.hotelhub.service.RefundService;
@@ -52,6 +53,7 @@ class RefundFlowTests {
     @Autowired private StockRedisService stockRedisService;
     @Autowired private BookingRepository bookingRepository;
     @Autowired private OutboxRepository outboxRepository;
+    @Autowired private RefundRepository refundRepository;
 
     private SessionResponse createSession(VenueResponse venue, LocalDateTime start, int quota) {
         return sessionService.create(new SessionRequest(venue.id(), "Show", start, start.plusHours(2), quota));
@@ -88,6 +90,8 @@ class RefundFlowTests {
         RefundResponse duplicateRefund = refundService.create(1L, booking.id(), refundKey,
                 new RefundRequest(null, "test refund", "approval-1"));
         assertEquals(refund.id(), duplicateRefund.id());
+        assertEquals("approval-1", refund.approvalId());
+        assertEquals("approval-1", refundRepository.selectById(refund.id()).getApprovalId());
         assertEquals(BookingStatus.REFUNDED.name(), bookingRepository.selectById(booking.id()).getStatus().name());
 
         // 5 小时内退票：10% 手续费

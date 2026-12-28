@@ -78,5 +78,12 @@ class AdminApiTests {
                 .andReturn().getResponse().getContentAsString();
         JsonNode outboxNode = objectMapper.readTree(outbox);
         assertTrue(outboxNode.path("total").asLong() >= 0);
+
+        // Service token (project 1 agent) can read admin queries without a user JWT.
+        mockMvc.perform(get("/api/v1/admin/summary").header("X-Service-Token", "local-service-token"))
+                .andExpect(status().isOk());
+        // Wrong/missing service token still denied.
+        mockMvc.perform(get("/api/v1/admin/summary").header("X-Service-Token", "wrong"))
+                .andExpect(status().isForbidden());
     }
 }

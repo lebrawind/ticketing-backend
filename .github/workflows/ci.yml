@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/ticketing-core]
+  pull_request:
+
+jobs:
+  mvn-test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ticketing_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      rocketmq-namesrv:
+        image: apache/rocketmq:5.3.1
+        cmd: ["sh", "mqnamesrv"]
+        ports:
+          - 9876:9876
+      rocketmq-broker:
+        image: apache/rocketmq:5.3.1
+        cmd: ["sh", "mqbroker", "-n", "rocketmq-namesrv:9876"]
+    env:
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      REDIS_HOST: localhost
+      ROCKETMQ_NS: 127.0.0.1:9876
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Wait for RocketMQ broker registration
+        run: sleep 20
+      - name: Run tests
+        run: mvn -B test
