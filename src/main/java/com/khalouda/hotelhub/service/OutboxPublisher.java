@@ -63,7 +63,7 @@ public class OutboxPublisher {
             int retries = (row.getRetryCount() == null ? 0 : row.getRetryCount()) + 1;
             row.setRetryCount(retries);
             row.setStatus(OutboxStatus.FAILED);
-            row.setNextRetryAt(now.plusSeconds(Math.min(60, 5L * retries)));
+            row.setNextRetryAt(now.plusSeconds(Math.min(30, 2L * retries)));
             row.setUpdatedAt(now);
             outboxRepository.updateById(row);
             log.warn("[outbox] send failed id={} retry={} err={}", row.getId(), retries, e.getMessage());

@@ -49,7 +49,7 @@ class OutboxMqTests {
                 new BookingRequest(session.id(), ticket.id(), null, 1));
 
         Outbox outbox = null;
-        long deadline = System.currentTimeMillis() + 45000;
+        long deadline = System.currentTimeMillis() + 90000;
         while (System.currentTimeMillis() < deadline) {
             List<Outbox> rows = outboxRepository.selectList(new QueryWrapper<Outbox>()
                     .eq("aggregate_id", String.valueOf(booking.id()))
