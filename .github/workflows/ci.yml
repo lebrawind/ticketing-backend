@@ -30,14 +30,6 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=10
-      rocketmq-namesrv:
-        image: apache/rocketmq:5.3.1
-        cmd: ["sh", "mqnamesrv"]
-        ports:
-          - 9876:9876
-      rocketmq-broker:
-        image: apache/rocketmq:5.3.1
-        cmd: ["sh", "mqbroker", "-n", "rocketmq-namesrv:9876"]
     env:
       DB_USERNAME: root
       DB_PASSWORD: root
@@ -50,7 +42,23 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-      - name: Wait for RocketMQ broker registration
-        run: sleep 20
+      # GitHub Actions service containers don't support `cmd`, so RocketMQ
+      # (namesrv + broker) runs via docker run on a shared network. The broker
+      # registers its container IP with the namesrv; the runner can reach
+      # docker bridge IPs directly on Linux.
+      - name: Start RocketMQ (namesrv + broker)
+        run: |
+          docker network create rmq
+          docker run -d --name namesrv --network rmq -p 9876:9876 \
+            -e JAVA_OPT_EXT="-Xms512m -Xmx512m" \
+            apache/rocketmq:5.3.1 sh mqnamesrv
+          sleep 5
+          NS_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' namesrv)
+          docker run -d --name broker --network rmq \
+            -e JAVA_OPT_EXT="-Xms512m -Xmx1g" \
+            apache/rocketmq:5.3.1 sh mqbroker -n ${NS_IP}:9876
+          sleep 15
+          docker logs namesrv | tail -3
+          docker logs broker | tail -3
       - name: Run tests
         run: mvn -B test
