@@ -6,6 +6,7 @@ import com.khalouda.hotelhub.model.dto.OutboxAdminRow;
 import com.khalouda.hotelhub.model.dto.RefundAdminRow;
 import com.khalouda.hotelhub.model.dto.SessionAdminRow;
 import com.khalouda.hotelhub.service.AdminService;
+import com.khalouda.hotelhub.service.ReconciliationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,10 +23,16 @@ import java.util.Map;
 public class AdminController {
 
     private final AdminService adminService;
+    private final ReconciliationService reconciliationService;
 
     @GetMapping("/summary")
     public AdminSummaryResponse summary() {
         return adminService.summary();
+    }
+
+    @GetMapping("/reconciliation")
+    public Map<String, Object> reconciliation() {
+        return reconciliationService.report();
     }
 
     @GetMapping("/bookings")
