@@ -64,15 +64,32 @@ jobs:
           docker logs broker 2>&1 | tail -5
       - name: Run tests
         run: mvn -B test
-      - name: Dump surefire summaries on failure
+      - name: Write failure report to job summary
+        if: failure()
+        run: |
+          {
+            echo "## Surefire results"
+            echo ""
+            for f in target/surefire-reports/*.txt; do
+              echo "### $(basename "$f")"
+              echo '```'
+              grep -E "Tests run|FAILURE|ERROR|Caused by" "$f" | head -20
+              echo '```'
+              echo ""
+            done
+            echo "## Broker log tail"
+            echo '```'
+            docker logs broker 2>&1 | tail -30
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Dump full details to job log
         if: failure()
         run: |
           for f in target/surefire-reports/*.txt; do
             echo "===== $f ====="
             cat "$f"
           done
-      - name: Dump broker logs on failure
-        if: failure()
-        run: |
+          echo "===== broker logs ====="
           docker logs broker 2>&1 | tail -50 || true
+          echo "===== namesrv logs ====="
           docker logs namesrv 2>&1 | tail -30 || true
