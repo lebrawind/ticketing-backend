@@ -54,6 +54,29 @@ public class StockRedisService {
         }
     }
 
+    /**
+     * Takes {@code quantity} from the Redis counter, seeding it from the database value when
+     * the key is missing.
+     *
+     * @return true if Redis was decremented (the caller must give it back on failure),
+     *         false if Redis is unavailable and the database check is the only gate
+     * @throws IllegalStateException if Redis says the stock is insufficient
+     */
+    public boolean reserve(Long ticketTypeId, int dbRemaining, int quantity) {
+        Long remaining = tryDecrement(ticketTypeId, quantity);
+        if (remaining != null && remaining == -2L) {
+            initStock(ticketTypeId, dbRemaining);
+            remaining = tryDecrement(ticketTypeId, quantity);
+        }
+        if (remaining == null) {
+            return false;
+        }
+        if (remaining < 0) {
+            throw new IllegalStateException("insufficient ticket quota");
+        }
+        return true;
+    }
+
     public void increment(Long ticketTypeId, int quantity) {
         try {
             redis.execute(RESTORE_SCRIPT, List.of(key(ticketTypeId)), String.valueOf(quantity));

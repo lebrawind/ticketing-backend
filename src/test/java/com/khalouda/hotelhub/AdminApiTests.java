@@ -1,5 +1,9 @@
 package com.khalouda.hotelhub;
 
+import com.khalouda.hotelhub.model.entity.User;
+import com.khalouda.hotelhub.model.enums.UserRole;
+import com.khalouda.hotelhub.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -18,9 +22,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "ticketing.service-token=test-service-token")
 @AutoConfigureMockMvc
 class AdminApiTests {
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private MockMvc mockMvc;
@@ -32,17 +42,12 @@ class AdminApiTests {
     void adminSummaryAndBookingsRequireAdminRole() throws Exception {
         String email = "admin-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
 
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "firstName", "Admin",
-                                "lastName", "Test",
-                                "email", email,
-                                "password", "Passw0rd!",
-                                "city", "Beijing",
-                                "role", "ADMIN"
-                        ))))
-                .andExpect(status().isOk());
+        // Admins are provisioned, never self-registered.
+        userRepository.insert(User.builder()
+                .firstName("Admin").lastName("Test").email(email)
+                .password(passwordEncoder.encode("Passw0rd!"))
+                .role(UserRole.ADMIN)
+                .build());
 
         String loginResponse = mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -80,7 +85,7 @@ class AdminApiTests {
         assertTrue(outboxNode.path("total").asLong() >= 0);
 
         // Service token (project 1 agent) can read admin queries without a user JWT.
-        mockMvc.perform(get("/api/v1/admin/summary").header("X-Service-Token", "local-service-token"))
+        mockMvc.perform(get("/api/v1/admin/summary").header("X-Service-Token", "test-service-token"))
                 .andExpect(status().isOk());
         // Wrong/missing service token still denied.
         mockMvc.perform(get("/api/v1/admin/summary").header("X-Service-Token", "wrong"))

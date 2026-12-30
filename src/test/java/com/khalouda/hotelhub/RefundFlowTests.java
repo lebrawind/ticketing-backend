@@ -93,6 +93,8 @@ class RefundFlowTests {
         assertEquals("approval-1", refund.approvalId());
         assertEquals("approval-1", refundRepository.selectById(refund.id()).getApprovalId());
         assertEquals(BookingStatus.REFUNDED.name(), bookingRepository.selectById(booking.id()).getStatus().name());
+        // 退票后库存回到可售
+        assertEquals(5, stockRedisService.getStock(ticket.id()));
 
         // 5 小时内退票：10% 手续费
         SessionResponse nearSession = createSession(venue, LocalDateTime.now().plusHours(5), 10);
@@ -112,6 +114,8 @@ class RefundFlowTests {
         SessionResponse toSession = createSession(venue2, LocalDateTime.now().plusDays(4), 10);
         TicketTypeResponse fromTicket = sessionService.addTicketType(fromSession.id(),
                 new TicketTypeRequest("Standard", new BigDecimal("50.00"), 5, null, null));
+        TicketTypeResponse toTicket = sessionService.addTicketType(toSession.id(),
+                new TicketTypeRequest("Standard", new BigDecimal("50.00"), 5, null, null));
         BookingResponse rescheduleBooking = bookingService.create(3L, "res-book-" + UUID.randomUUID(),
                 new BookingRequest(fromSession.id(), fromTicket.id(), null, 1));
         paymentService.pay(rescheduleBooking.id(), "WECHAT", "res-txn-" + UUID.randomUUID());
@@ -121,6 +125,7 @@ class RefundFlowTests {
         assertEquals(fromSession.id(), reschedule.fromSessionId());
         assertEquals(toSession.id(), reschedule.toSessionId());
         assertTrue(bookingRepository.selectById(rescheduleBooking.id()).getStatus() == BookingStatus.RESCHEDULED);
+        assertEquals(toTicket.id(), bookingRepository.selectById(rescheduleBooking.id()).getTicketTypeId());
 
         assertTrue(outboxRepository.selectCount(null) > 0);
     }

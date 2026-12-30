@@ -3,7 +3,6 @@ package com.khalouda.hotelhub.controller;
 import com.khalouda.hotelhub.model.dto.AuthenticationResponseDTO;
 import com.khalouda.hotelhub.model.dto.LoginRequestDTO;
 import com.khalouda.hotelhub.model.dto.RegistrationRequestDTO;
-import com.khalouda.hotelhub.model.enums.UserRole;
 import com.khalouda.hotelhub.service.AuthenticationService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -22,9 +21,6 @@ public class AuthenticationController {
 
     @PostMapping("/register")
     public ResponseEntity<AuthenticationResponseDTO> register(@RequestBody RegistrationRequestDTO request) {
-        if (request.getRole() == null) {
-            request.setRole(UserRole.GUEST);
-        }
         return ResponseEntity.ok(authenticationService.register(request));
     }
 

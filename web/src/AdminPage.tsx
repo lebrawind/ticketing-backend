@@ -136,21 +136,6 @@ export function AdminPage() {
     }
   }
 
-  const registerAdmin = async () => {
-    const adminEmail = `admin-${Math.random().toString(36).slice(2, 8)}@example.com`
-    try {
-      await apiPost('/auth/register', {
-        firstName: 'Admin', lastName: 'Dev', email: adminEmail,
-        password: password || 'Passw0rd!', city: 'Beijing', role: 'ADMIN',
-      })
-      setEmail(adminEmail)
-      if (password) setPassword(password)
-      message.success(`管理员已创建：${adminEmail}（已填入登录框，密码沿用输入框）`)
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : '创建失败')
-    }
-  }
-
   if (!token) {
     return (
       <div className="page" style={{ maxWidth: 480, margin: '80px auto' }}>
@@ -161,11 +146,8 @@ export function AdminPage() {
             <Button type="primary" block loading={loggingIn} onClick={() => void login()}>
               登录
             </Button>
-            <Button block onClick={() => void registerAdmin()}>
-              一键注册测试管理员
-            </Button>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              注册接口允许指定 ADMIN 角色，仅供本地联调；生产应改为管理员邀请/审批。
+              注册接口只会创建普通用户。管理员账号由后端启动时按 ADMIN_EMAIL / ADMIN_PASSWORD 创建。
             </Typography.Text>
           </Space>
         </Card>

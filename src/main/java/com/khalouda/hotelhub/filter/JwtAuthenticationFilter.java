@@ -1,6 +1,7 @@
 package com.khalouda.hotelhub.filter;
 
 import com.khalouda.hotelhub.repository.TokenRepository;
+import com.khalouda.hotelhub.security.ServicePrincipal;
 import com.khalouda.hotelhub.util.JwtTokenUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -22,6 +23,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 
 @Component
@@ -33,15 +36,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtTokenUtil jwtService;
     private final UserDetailsService userDetailsService;
 
-    @Value("${ticketing.service-token:local-service-token}")
+    /** Shared secret for service-to-service calls. Blank disables service authentication. */
+    @Value("${ticketing.service-token:}")
     private String serviceToken;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         String serviceHeader = request.getHeader("X-Service-Token");
-        if (StringUtils.hasText(serviceHeader) && serviceHeader.equals(serviceToken)) {
+        if (StringUtils.hasText(serviceHeader) && matchesServiceToken(serviceHeader)) {
+            Long onBehalfOf;
+            try {
+                onBehalfOf = parseOnBehalfOf(request.getHeader("X-On-Behalf-Of"));
+            } catch (NumberFormatException e) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "X-On-Behalf-Of must be a user id");
+                return;
+            }
             UsernamePasswordAuthenticationToken serviceAuth = new UsernamePasswordAuthenticationToken(
-                    "service",
+                    new ServicePrincipal(onBehalfOf),
                     null,
                     List.of(new SimpleGrantedAuthority("ROLE_SERVICE"))
             );
@@ -50,7 +61,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
             return;
         }
-
         final String authHeader = request.getHeader("Authorization");
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
@@ -86,5 +96,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (Exception exception) {
             handlerExceptionResolver.resolveException(request, response, null, exception);
         }
+    }
+
+    /** Constant-time comparison; an unset token never matches. */
+    private boolean matchesServiceToken(String presented) {
+        if (!StringUtils.hasText(serviceToken)) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                presented.getBytes(StandardCharsets.UTF_8), serviceToken.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Long parseOnBehalfOf(String header) {
+        return StringUtils.hasText(header) ? Long.valueOf(header.trim()) : null;
     }
 }

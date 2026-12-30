@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.khalouda.hotelhub.service.BookingService;
+import com.khalouda.hotelhub.security.Caller;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -19,17 +21,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class RefundController {
 
     private final RefundService refundService;
+    private final BookingService bookingService;
 
     @PostMapping("/bookings/{bookingId}/refund")
     public RefundResponse refund(@PathVariable Long bookingId,
                                  @RequestHeader("Idempotency-Key") String idempotencyKey,
                                  @RequestBody(required = false) RefundRequest request) {
-        Long userId = UtilityService.getCurrentUserIdOrNull();
-        return refundService.create(userId, bookingId, idempotencyKey, request);
+        return refundService.create(Caller.current().actingUserId(), bookingId, idempotencyKey, request);
     }
 
     @GetMapping("/refunds/{id}")
     public RefundResponse get(@PathVariable Long id) {
+        Long bookingId = refundService.require(id).getBookingId();
+        Caller.current().requireAccess(bookingService.require(bookingId).getUserId());
         return refundService.get(id);
     }
 }

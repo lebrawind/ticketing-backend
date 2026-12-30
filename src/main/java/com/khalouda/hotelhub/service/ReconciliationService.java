@@ -1,18 +1,10 @@
 package com.khalouda.hotelhub.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.khalouda.hotelhub.model.entity.Booking;
 import com.khalouda.hotelhub.model.entity.Outbox;
-import com.khalouda.hotelhub.model.entity.Payment;
-import com.khalouda.hotelhub.model.entity.Refund;
-import com.khalouda.hotelhub.model.enums.BookingStatus;
 import com.khalouda.hotelhub.model.enums.OutboxStatus;
-import com.khalouda.hotelhub.model.enums.PaymentStatus;
-import com.khalouda.hotelhub.model.enums.RefundStatus;
-import com.khalouda.hotelhub.repository.BookingRepository;
 import com.khalouda.hotelhub.repository.OutboxRepository;
-import com.khalouda.hotelhub.repository.PaymentRepository;
-import com.khalouda.hotelhub.repository.RefundRepository;
+import com.khalouda.hotelhub.repository.ReconciliationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -31,9 +23,10 @@ public class ReconciliationService {
 
     static final int MAX_OUTBOX_RETRIES = 5;
 
-    private final BookingRepository bookingRepository;
-    private final PaymentRepository paymentRepository;
-    private final RefundRepository refundRepository;
+    /** Each check reports at most this many rows; a larger number means "investigate", not "list". */
+    static final int MAX_ROWS_PER_CHECK = 200;
+
+    private final ReconciliationRepository reconciliationRepository;
     private final OutboxRepository outboxRepository;
 
     @Scheduled(fixedDelay = 60000)
@@ -58,40 +51,32 @@ public class ReconciliationService {
     public Map<String, Object> report() {
         List<Map<String, Object>> mismatches = new ArrayList<>();
 
+        int limit = MAX_ROWS_PER_CHECK;
         // 1. PAID booking without a SUCCESSFUL payment
-        for (Booking booking : bookingRepository.selectList(
-                new QueryWrapper<Booking>().eq("status", BookingStatus.PAID.name()))) {
-            Payment payment = paymentRepository.selectOne(new QueryWrapper<Payment>()
-                    .eq("booking_id", booking.getId())
-                    .eq("status", PaymentStatus.SUCCESSFUL.name())
-                    .last("LIMIT 1"));
-            if (payment == null) {
-                mismatches.add(mismatch("PAID_BOOKING_WITHOUT_PAYMENT", booking.getId(), null));
-            }
+        for (Long bookingId : reconciliationRepository.paidBookingsWithoutPayment(limit)) {
+            mismatches.add(mismatch("PAID_BOOKING_WITHOUT_PAYMENT", bookingId, null));
         }
-
         // 2. REFUNDED booking without a SUCCESS refund
-        for (Booking booking : bookingRepository.selectList(
-                new QueryWrapper<Booking>().eq("status", BookingStatus.REFUNDED.name()))) {
-            Refund refund = refundRepository.selectOne(new QueryWrapper<Refund>()
-                    .eq("booking_id", booking.getId())
-                    .eq("status", RefundStatus.SUCCESS.name())
-                    .last("LIMIT 1"));
-            if (refund == null) {
-                mismatches.add(mismatch("REFUNDED_BOOKING_WITHOUT_REFUND", booking.getId(), null));
-            }
+        for (Long bookingId : reconciliationRepository.refundedBookingsWithoutRefund(limit)) {
+            mismatches.add(mismatch("REFUNDED_BOOKING_WITHOUT_REFUND", bookingId, null));
         }
-
         // 3. SUCCESS refund whose booking is not REFUNDED
-        for (Refund refund : refundRepository.selectList(
-                new QueryWrapper<Refund>().eq("status", RefundStatus.SUCCESS.name()))) {
-            Booking booking = bookingRepository.selectById(refund.getBookingId());
-            if (booking == null || booking.getStatus() != BookingStatus.REFUNDED) {
-                mismatches.add(mismatch("SUCCESS_REFUND_BOOKING_NOT_REFUNDED",
-                        refund.getBookingId(), refund.getId()));
-            }
+        for (Map<String, Object> row : reconciliationRepository.successRefundsOnNonRefundedBookings(limit)) {
+            mismatches.add(mismatch("SUCCESS_REFUND_BOOKING_NOT_REFUNDED", row.get("bookingId"), row.get("refundId")));
         }
-
+        // 5. Payment recorded as successful on a booking that was released or never marked paid
+        for (Map<String, Object> row : reconciliationRepository.successfulPaymentsOnUnpaidBookings(limit)) {
+            mismatches.add(mismatch("PAYMENT_ON_UNPAID_BOOKING", row.get("bookingId"), row.get("paymentId")));
+        }
+        // 6. Refund larger than what the booking cost
+        for (Map<String, Object> row : reconciliationRepository.refundsAboveBookingAmount(limit)) {
+            mismatches.add(mismatch("REFUND_ABOVE_BOOKING_AMOUNT", row.get("bookingId"), row.get("refundId")));
+        }
+        // 7. Ticket-type stock does not match the tickets held by live bookings
+        for (Map<String, Object> row : reconciliationRepository.ticketStockMismatches(limit)) {
+            mismatches.add(mismatch("TICKET_STOCK_MISMATCH", row.get("ticketTypeId"),
+                    "sold=" + row.get("sold") + ",held=" + row.get("held")));
+        }
         // 4. Outbox events stuck in FAILED beyond max retries
         for (Outbox outbox : outboxRepository.selectList(new QueryWrapper<Outbox>()
                 .eq("status", OutboxStatus.FAILED.name())

@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.khalouda.hotelhub.service.RefundService;
+import com.khalouda.hotelhub.security.Caller;
+import com.khalouda.hotelhub.model.dto.AfterSaleQuoteResponse;
 
 @RestController
 @RequestMapping("/api/v1/bookings")
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class BookingController {
 
     private final BookingService bookingService;
+    private final RefundService refundService;
 
     @PostMapping
     public BookingResponse create(@RequestHeader("Idempotency-Key") String idempotencyKey,
@@ -30,7 +34,16 @@ public class BookingController {
 
     @GetMapping("/{id}")
     public BookingResponse get(@PathVariable Long id) {
-        return bookingService.get(id);
+        BookingResponse booking = bookingService.get(id);
+        Caller.current().requireAccess(booking.userId());
+        return booking;
+    }
+
+    /** What a refund or reschedule of this booking would be, by the rules, right now. */
+    @GetMapping("/{id}/after-sale-quote")
+    public AfterSaleQuoteResponse afterSaleQuote(@PathVariable Long id) {
+        Caller.current().requireAccess(bookingService.require(id).getUserId());
+        return refundService.quote(id);
     }
 
     @PostMapping("/{id}/cancel")

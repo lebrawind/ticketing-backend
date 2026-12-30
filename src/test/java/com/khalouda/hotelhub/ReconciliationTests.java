@@ -55,8 +55,14 @@ class ReconciliationTests {
 
         Map<String, Object> report = reconciliationService.report();
 
-        assertEquals(0, ((Number) report.get("mismatch_count")).intValue());
-        assertEquals(Boolean.TRUE, report.get("healthy"));
+        // The report covers the whole database; only this test's own rows are asserted on.
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> mismatches = (List<Map<String, Object>>) report.get("mismatches");
+        assertTrue(mismatches.stream().noneMatch(m ->
+                (String.valueOf(booking.id()).equals(m.get("refA")) && !"TICKET_STOCK_MISMATCH".equals(m.get("type")))
+                        || ("TICKET_STOCK_MISMATCH".equals(m.get("type"))
+                        && String.valueOf(ticket.id()).equals(m.get("refA")))),
+                "unexpected mismatches: " + mismatches);
     }
 
     @Test

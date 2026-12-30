@@ -38,7 +38,8 @@ public class AuthenticationServiceImpl implements AuthenticationService {
                 .email(input.getEmail())
                 .password(passwordEncoder.encode(input.getPassword()))
                 .city(input.getCity())
-                .role(input.getRole() == null ? UserRole.GUEST : input.getRole())
+                // Self-registration never grants privileges; admins are provisioned by AdminBootstrap.
+                .role(UserRole.GUEST)
                 .build();
         userRepository.insert(user);
 

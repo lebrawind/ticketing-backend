@@ -1,5 +1,7 @@
 package com.khalouda.hotelhub.service;
 
+import com.khalouda.hotelhub.exception.NotFoundException;
+import org.springframework.security.access.AccessDeniedException;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.khalouda.hotelhub.model.dto.BookingRequest;
 import com.khalouda.hotelhub.model.dto.BookingResponse;
@@ -189,46 +191,61 @@ public class BookingService {
     }
 
     public BookingResponse get(Long id) {
+        return toResponse(require(id));
+    }
+
+    public Booking require(Long id) {
         Booking booking = bookingRepository.selectById(id);
         if (booking == null) {
-            throw new IllegalArgumentException("booking not found: " + id);
+            throw new NotFoundException("booking not found: " + id);
+        }
+        return booking;
+    }
+
+    @Transactional
+    public BookingResponse cancel(Long userId, Long bookingId) {
+        Booking booking = require(bookingId);
+        if (!booking.getUserId().equals(userId)) {
+            throw new AccessDeniedException("booking belongs to another user");
+        }
+        if (!release(booking, "BOOKING_CANCELLED")) {
+            throw new IllegalStateException("only PENDING bookings can be cancelled");
         }
         return toResponse(booking);
     }
 
     @Transactional
-    public BookingResponse cancel(Long userId, Long bookingId) {
-        Booking booking = bookingRepository.selectById(bookingId);
-        if (booking == null) {
-            throw new IllegalArgumentException("booking not found: " + bookingId);
-        }
-        if (!booking.getUserId().equals(userId)) {
-            throw new IllegalStateException("not allowed to cancel this booking");
-        }
-        if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new IllegalStateException("only PENDING bookings can be cancelled");
-        }
-        return restoreAndClose(booking, BookingStatus.CANCELLED, "BOOKING_CANCELLED");
-    }
-
-    @Transactional
     public BookingResponse timeoutCancel(Long bookingId) {
         Booking booking = bookingRepository.selectById(bookingId);
-        if (booking == null || booking.getStatus() != BookingStatus.PENDING) {
-            return booking == null ? null : toResponse(booking);
+        if (booking == null) {
+            return null;
         }
-        log.info("[timeout] release booking {}", bookingId);
-        return restoreAndClose(booking, BookingStatus.CANCELLED, "BOOKING_EXPIRED");
+        if (release(booking, "BOOKING_EXPIRED")) {
+            log.info("[timeout] released booking {}", bookingId);
+        }
+        return toResponse(booking);
     }
 
-    private BookingResponse restoreAndClose(Booking booking, BookingStatus status, String eventType) {
+    /**
+     * PENDING -> CANCELLED and give the inventory back. The status change is a compare-and-set,
+     * so when a payment lands at the same moment exactly one side wins: either the booking is
+     * paid and keeps its stock, or it is cancelled and the stock is restored once.
+     *
+     * @return false if the booking was no longer PENDING (nothing was changed)
+     */
+    private boolean release(Booking booking, String eventType) {
+        if (bookingRepository.transition(booking.getId(), BookingStatus.PENDING.name(),
+                BookingStatus.CANCELLED.name()) == 0) {
+            Booking latest = bookingRepository.selectById(booking.getId());
+            if (latest != null) {
+                booking.setStatus(latest.getStatus());
+            }
+            return false;
+        }
         LocalDateTime now = LocalDateTime.now();
-        booking.setStatus(status);
+        booking.setStatus(BookingStatus.CANCELLED);
         booking.setUpdatedAt(now);
-        bookingRepository.updateById(booking);
-
         ticketTypeRepository.restoreRemaining(booking.getTicketTypeId(), booking.getQuantity());
-        stockRedisService.increment(booking.getTicketTypeId(), booking.getQuantity());
         sessionRepository.restoreQuota(booking.getSessionId(), booking.getQuantity());
         if (booking.getSeatId() != null) {
             SeatInventory inventory = seatInventoryRepository.selectOne(new QueryWrapper<SeatInventory>()
@@ -240,6 +257,7 @@ public class BookingService {
                 seatInventoryRepository.updateById(inventory);
             }
         }
+        stockRedisService.increment(booking.getTicketTypeId(), booking.getQuantity());
         outboxService.enqueue("BOOKING", String.valueOf(booking.getId()), eventType,
                 java.util.Map.of(
                         "bookingId", booking.getId(),
@@ -248,7 +266,7 @@ public class BookingService {
                         "userId", booking.getUserId(),
                         "status", booking.getStatus().name()
                 ));
-        return toResponse(booking);
+        return true;
     }
 
     private BookingResponse toResponse(Booking booking) {

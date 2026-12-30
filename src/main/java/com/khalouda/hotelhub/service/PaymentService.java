@@ -1,6 +1,7 @@
 package com.khalouda.hotelhub.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.khalouda.hotelhub.exception.NotFoundException;
 import com.khalouda.hotelhub.model.dto.PaymentResponse;
 import com.khalouda.hotelhub.model.entity.Booking;
 import com.khalouda.hotelhub.model.entity.Payment;
@@ -32,21 +33,29 @@ public class PaymentService {
         Payment existing = paymentRepository.selectOne(new QueryWrapper<Payment>()
                 .eq("transaction_no", transactionNo));
         if (existing != null) {
+            if (!existing.getBookingId().equals(bookingId)) {
+                throw new IllegalStateException("transactionNo already used for another booking");
+            }
             return toResponse(existing);
         }
         Booking booking = bookingRepository.selectById(bookingId);
         if (booking == null) {
-            throw new IllegalArgumentException("booking not found: " + bookingId);
+            throw new NotFoundException("booking not found: " + bookingId);
         }
-        if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new IllegalStateException("booking is not pending: " + booking.getStatus());
+        // Compare-and-set instead of read-then-write: a payment callback can arrive in the same
+        // instant the timeout job releases the booking. Only one of them finds it PENDING; if the
+        // release won, the stock is already back on sale and this payment must not be recorded
+        // as successful.
+        if (bookingRepository.transition(bookingId, BookingStatus.PENDING.name(), BookingStatus.PAID.name()) == 0) {
+            Payment raced = paymentRepository.selectOne(new QueryWrapper<Payment>()
+                    .eq("transaction_no", transactionNo).last("FOR UPDATE"));
+            if (raced != null) {
+                return toResponse(raced);
+            }
+            throw new IllegalStateException("booking is not pending: "
+                    + bookingRepository.selectById(bookingId).getStatus());
         }
-
         LocalDateTime now = LocalDateTime.now();
-        booking.setStatus(BookingStatus.PAID);
-        booking.setUpdatedAt(now);
-        bookingRepository.updateById(booking);
-
         Payment payment = Payment.builder()
                 .bookingId(bookingId)
                 .amount(booking.getAmount())
@@ -60,12 +69,8 @@ public class PaymentService {
         try {
             paymentRepository.insert(payment);
         } catch (DuplicateKeyException e) {
-            Payment raced = paymentRepository.selectOne(new QueryWrapper<Payment>()
-                    .eq("transaction_no", transactionNo));
-            if (raced != null) {
-                return toResponse(raced);
-            }
-            throw e;
+            // The transaction number is already recorded for another booking; roll back.
+            throw new IllegalStateException("transactionNo already used: " + transactionNo, e);
         }
         outboxService.enqueue("BOOKING", String.valueOf(bookingId), "BOOKING_PAID",
                 Map.of("bookingId", bookingId, "amount", booking.getAmount(), "transactionNo", transactionNo));
@@ -76,7 +81,7 @@ public class PaymentService {
         Payment payment = paymentRepository.selectOne(new QueryWrapper<Payment>()
                 .eq("booking_id", bookingId).orderByDesc("id").last("LIMIT 1"));
         if (payment == null) {
-            throw new IllegalArgumentException("payment not found for booking: " + bookingId);
+            throw new NotFoundException("payment not found for booking: " + bookingId);
         }
         return toResponse(payment);
     }

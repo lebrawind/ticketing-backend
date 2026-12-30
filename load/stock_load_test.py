@@ -3,12 +3,16 @@
 Usage (run with any Python 3.11+ env with httpx installed):
   python load/stock_load_test.py --base http://localhost:8009 \
       --requests 1000 --concurrency 200 --quota 100
+
+Creating venues and sessions needs an admin: start the backend with ADMIN_EMAIL / ADMIN_PASSWORD
+set and export the same two variables here (or pass --admin-email / --admin-password).
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import statistics
 import time
 import uuid
@@ -17,19 +21,24 @@ from datetime import datetime, timedelta
 import httpx
 
 
-def setup(base: str, quota: int) -> tuple[str, int, int, int]:
+def login(client: httpx.Client, email: str, password: str) -> str:
+    r = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    r.raise_for_status()
+    return r.json()["token"]
+
+
+def setup(base: str, quota: int, admin_email: str, admin_password: str) -> tuple[str, int, int, int]:
+    """Create the venue/session/ticket type as admin, then register an ordinary buyer."""
     email = f"load-{uuid.uuid4().hex[:8]}@example.com"
     password = "Passw0rd!"
     with httpx.Client(base_url=base, timeout=20) as client:
         r = client.post("/api/v1/auth/register", json={
             "firstName": "Load", "lastName": "Test", "email": email,
-            "password": password, "city": "Beijing", "role": "GUEST",
+            "password": password, "city": "Beijing",
         })
         r.raise_for_status()
-        r = client.post("/api/v1/auth/login", json={"email": email, "password": password})
-        r.raise_for_status()
-        token = r.json()["token"]
-        headers = {"Authorization": f"Bearer {token}"}
+        token = login(client, email, password)
+        headers = {"Authorization": f"Bearer {login(client, admin_email, admin_password)}"}
 
         r = client.post("/api/v1/venues", headers=headers, json={
             "name": f"Load Venue {uuid.uuid4().hex[:4]}", "city": "Beijing",
@@ -59,7 +68,7 @@ def setup(base: str, quota: int) -> tuple[str, int, int, int]:
 
 
 async def run(args: argparse.Namespace):
-    token, session_id, ticket_type_id, quota = setup(args.base, args.quota)
+    token, session_id, ticket_type_id, quota = setup(args.base, args.quota, args.admin_email, args.admin_password)
     headers = {"Authorization": f"Bearer {token}"}
     semaphore = asyncio.Semaphore(args.concurrency)
     statuses: dict[int, int] = {}
@@ -124,4 +133,6 @@ if __name__ == "__main__":
     parser.add_argument("--requests", type=int, default=1000)
     parser.add_argument("--concurrency", type=int, default=200)
     parser.add_argument("--quota", type=int, default=100)
+    parser.add_argument("--admin-email", default=os.environ.get("ADMIN_EMAIL", ""))
+    parser.add_argument("--admin-password", default=os.environ.get("ADMIN_PASSWORD", ""))
     asyncio.run(run(parser.parse_args()))

@@ -4,6 +4,7 @@ import com.khalouda.hotelhub.filter.JwtAuthenticationFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -34,6 +35,9 @@ public class SecurityConfig {
             authRequest.requestMatchers("/api/v1/auth/**", "/swagger-ui/**","/v3/api-docs/**")
                     .permitAll()
                     .requestMatchers("/api/v1/users/")
+                    .hasRole("ADMIN")
+                    // Catalogue management (venues, seats, sessions, ticket types) is admin-only.
+                    .requestMatchers(HttpMethod.POST, "/api/v1/venues/**", "/api/v1/sessions/**")
                     .hasRole("ADMIN")
                     .requestMatchers("/api/v1/admin/**")
                     .hasAnyRole("ADMIN", "SERVICE")

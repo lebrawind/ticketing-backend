@@ -5,6 +5,10 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import java.security.SecureRandom;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -18,8 +22,26 @@ import java.util.function.Function;
 
 @Service
 public class JwtTokenUtil {
-    @Value("${security.jwt.secret-key}")
+    private static final Logger log = LoggerFactory.getLogger(JwtTokenUtil.class);
+
+    /** Base64 HMAC key (>= 256 bit). Blank means "generate one for this process". */
+    @Value("${security.jwt.secret-key:}")
     private String secretKey;
+
+    private Key signingKey;
+
+    @PostConstruct
+    void initSigningKey() {
+        if (secretKey == null || secretKey.isBlank()) {
+            byte[] random = new byte[32];
+            new SecureRandom().nextBytes(random);
+            signingKey = Keys.hmacShaKeyFor(random);
+            log.warn("JWT_SECRET is not set: using a random signing key, tokens will not survive a restart "
+                    + "and cannot be shared between instances");
+            return;
+        }
+        signingKey = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secretKey));
+    }
 
     @Value("${security.jwt.expiration-time}")
     private long jwtExpiration;
@@ -84,7 +106,6 @@ public class JwtTokenUtil {
     }
 
     private Key getSignInKey() {
-        byte[] keyBytes = Decoders.BASE64.decode(secretKey);
-        return Keys.hmacShaKeyFor(keyBytes);
+        return signingKey;
     }
 }

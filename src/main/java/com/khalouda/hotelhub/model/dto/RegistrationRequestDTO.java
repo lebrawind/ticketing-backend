@@ -1,6 +1,5 @@
 package com.khalouda.hotelhub.model.dto;
 
-import com.khalouda.hotelhub.model.enums.UserRole;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,5 +18,4 @@ public class RegistrationRequestDTO {
     private String email;
     private String password;
     private String city;
-    private UserRole role;
 }
